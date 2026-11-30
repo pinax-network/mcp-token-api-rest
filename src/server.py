@@ -13,7 +13,9 @@ import httpx
 from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_http_request
 from fastmcp.server.middleware import Middleware, MiddlewareContext
+from fastmcp.server.openapi import HTTPRoute, OpenAPITool
 from key_value.aio.stores.memory import MemoryStore
+from mcp.types import ToolAnnotations
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 
@@ -135,10 +137,22 @@ def fetch_api_version() -> str | None:
         return None
 
 
+def mark_read_only(route: HTTPRoute, component) -> None:
+    """Annotate tools for GET endpoints as read-only so clients (e.g. incident.io) don't treat them as writes"""
+    if route.method == "GET" and isinstance(component, OpenAPITool):
+        component.annotations = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
+
+
 def create_mcp_from_openapi(spec, client):
     """Create MCP server from OpenAPI specification using existing HTTP client"""
     try:
-        mcp = FastMCP.from_openapi(client=client, openapi_spec=spec, name="Token API MCP", version=MCP_VERSION)
+        mcp = FastMCP.from_openapi(
+            client=client,
+            openapi_spec=spec,
+            name="Token API MCP",
+            version=MCP_VERSION,
+            mcp_component_fn=mark_read_only,
+        )
 
         @mcp.custom_route("/health", methods=["GET"])
         async def _(_: Request) -> PlainTextResponse:

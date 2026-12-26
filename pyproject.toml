@@ -1,6 +1,6 @@
 [project]
 name = "mcp-token-api-rest"
-version = "0.2.4"
+version = "0.2.5"
 description = "REST-based MCP server for the Pinax API"
 requires-python = ">=3.11"
 dependencies = [

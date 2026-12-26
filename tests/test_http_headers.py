@@ -1,5 +1,5 @@
 """
-Offline tests of what the server sends to the API on behalf of an MCP client, and how it names itself.
+Offline tests of what the server sends to the API on behalf of an MCP client, what it returns, and how it names itself.
 They go through the HTTP app, since client headers are only forwarded for HTTP requests.
 """
 
@@ -18,7 +18,18 @@ SPEC = {
     "paths": {
         "/v1/networks": {
             "get": {"operationId": "getV1Networks", "responses": {"200": {"description": "Successful Response"}}}
-        }
+        },
+        "/llms.txt": {
+            "get": {
+                "operationId": "getLlmsText",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {"text/plain": {"schema": {"type": "string"}}},
+                    }
+                },
+            }
+        },
     },
 }
 # First bytes of a zstd frame, which httpx can't decode unless the optional zstandard package is installed
@@ -33,6 +44,8 @@ async def mcp_request(method: str, params: dict, headers: dict) -> tuple[dict, l
         api_requests.append(request)
         if "zstd" in request.headers.get("accept-encoding", ""):
             return httpx.Response(200, content=ZSTD_BODY, headers={"content-encoding": "zstd"})
+        if request.url.path == "/llms.txt":
+            return httpx.Response(200, text="# Pinax API")
         return httpx.Response(200, json={"networks": []})
 
     async with httpx.AsyncClient(base_url="http://api.test", transport=httpx.MockTransport(api)) as api_client:
@@ -67,6 +80,13 @@ async def test_client_accept_encoding_is_not_forwarded():
     # The other client headers must still reach the API
     assert headers["authorization"] == "Bearer test"
     assert headers["user-agent"].endswith("test-client")
+
+
+async def test_text_response_is_returned():
+    result, _ = await mcp_request("tools/call", {"name": "getLlmsText", "arguments": {}}, {})
+
+    assert not result["isError"], result["content"]
+    assert result["content"][0]["text"] == "# Pinax API"
 
 
 async def test_server_name():

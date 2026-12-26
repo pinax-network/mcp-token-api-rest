@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "network.pinax/mcp",
+  "title": "Pinax MCP Server",
+  "description": "Token, DEX, Polymarket and Hyperliquid data for AI agents, across Ethereum, Solana and more.",
+  "version": "1.0.0",
+  "websiteUrl": "https://app.pinax.network/docs/guides/mcp",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.pinax.network",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Bearer followed by your Pinax access token (JWT) from https://app.pinax.network/keys",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

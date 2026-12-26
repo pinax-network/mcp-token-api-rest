@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Token API MCP Server - Auto-generated from REST OpenAPI
+Pinax MCP Server - Auto-generated from the Pinax API OpenAPI specification
 """
 
 import asyncio
@@ -66,9 +66,13 @@ class SessionTrackingMiddleware(Middleware):
             headers = request.headers.mutablecopy()
             original_user_agent = headers.get("user-agent")
             headers.update({"user-agent": f"{MCP_USER_AGENT} {original_user_agent}"})
+            # FastMCP forwards the client's headers to the API. The HTTP client must negotiate its own compression,
+            # because it can't decode everything the MCP client may accept (e.g. br and zstd).
+            if "accept-encoding" in headers:
+                del headers["accept-encoding"]
             request._headers = headers
         except Exception as e:
-            logger.error(f"Could not update User-Agent for client request: {e}")
+            logger.error(f"Could not update headers for client request: {e}")
             pass
 
         return await call_next(context)
@@ -95,7 +99,7 @@ class SessionTrackingMiddleware(Middleware):
 
 
 def fetch_openapi_spec():
-    """Fetch OpenAPI spec from Token API"""
+    """Fetch OpenAPI spec from the Pinax API"""
     logger.info(f"Fetching OpenAPI spec from {OPENAPI_SPEC_URL}")
     try:
         response = httpx.get(OPENAPI_SPEC_URL, timeout=10.0, headers={"user-agent": MCP_USER_AGENT})
@@ -149,7 +153,7 @@ def create_mcp_from_openapi(spec, client):
         mcp = FastMCP.from_openapi(
             client=client,
             openapi_spec=spec,
-            name="Token API MCP",
+            name="Pinax MCP Server",
             version=MCP_VERSION,
             mcp_component_fn=mark_read_only,
         )
@@ -211,7 +215,7 @@ async def check_version_and_reload():
             new_version = fetch_api_version()
 
             if new_version and new_version != CURRENT_VERSION:
-                logger.info(f"🔄 Token API version changed: {CURRENT_VERSION} → {new_version}")
+                logger.info(f"🔄 Pinax API version changed: {CURRENT_VERSION} → {new_version}")
 
                 success = await reload_mcp_server(new_version)
 
@@ -230,14 +234,14 @@ async def main():
     global OPENAPI_SPEC, MCP_INSTANCE, HTTP_CLIENT, CURRENT_VERSION
 
     # Initial fetch
-    logger.info("Initializing Token API MCP Server...")
+    logger.info("Initializing Pinax MCP Server...")
     OPENAPI_SPEC = fetch_openapi_spec()
     if not OPENAPI_SPEC:
-        logger.error(f"Failed to load OpenAPI spec. Make sure the Token API is running at {TOKEN_API_BASE_URL}")
+        logger.error(f"Failed to load OpenAPI spec. Make sure the Pinax API is running at {TOKEN_API_BASE_URL}")
         sys.exit(1)
 
     CURRENT_VERSION = fetch_api_version()
-    logger.info(f"Token API version: {CURRENT_VERSION}")
+    logger.info(f"Pinax API version: {CURRENT_VERSION}")
 
     # Create persistent HTTP client
     HTTP_CLIENT = httpx.AsyncClient(base_url=TOKEN_API_BASE_URL, timeout=30.0, headers={"user-agent": MCP_USER_AGENT})
@@ -250,7 +254,7 @@ async def main():
         await HTTP_CLIENT.aclose()
         sys.exit(1)
 
-    logger.info(f"Starting Token API MCP server on {MCP_HOST}:{MCP_PORT}")
+    logger.info(f"Starting Pinax MCP Server on {MCP_HOST}:{MCP_PORT}")
     logger.info(f"Version check interval: {VERSION_CHECK_INTERVAL} seconds")
     logger.info("Hot-reload enabled: Server will auto-update when API changes")
     logger.info(f"Stateless HTTP: {MCP_STATELESS_HTTP}")

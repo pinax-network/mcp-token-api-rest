@@ -141,10 +141,21 @@ def fetch_api_version() -> str | None:
         return None
 
 
-def mark_read_only(route: HTTPRoute, component) -> None:
-    """Annotate tools for GET endpoints as read-only so clients (e.g. incident.io) don't treat them as writes"""
-    if route.method == "GET" and isinstance(component, OpenAPITool):
+def customize_tool(route: HTTPRoute, component) -> None:
+    """Adjust the tools that FastMCP generates from the OpenAPI spec"""
+    if not isinstance(component, OpenAPITool):
+        return
+
+    # Annotate GET endpoints as read-only so clients (e.g. incident.io) don't treat them as writes
+    if route.method == "GET":
         component.annotations = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
+
+    # FastMCP returns non-JSON responses (e.g. llms.txt) as plain text, which fails validation if the tool has an
+    # output schema
+    success = [response for status, response in route.responses.items() if status.startswith("2")]
+    content_types = [content_type for response in success for content_type in response.content_schema]
+    if content_types and not any("json" in content_type for content_type in content_types):
+        component.output_schema = None
 
 
 def create_mcp_from_openapi(spec, client):
@@ -155,7 +166,7 @@ def create_mcp_from_openapi(spec, client):
             openapi_spec=spec,
             name="Pinax MCP Server",
             version=MCP_VERSION,
-            mcp_component_fn=mark_read_only,
+            mcp_component_fn=customize_tool,
         )
 
         @mcp.custom_route("/health", methods=["GET"])
